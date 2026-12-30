@@ -1,51 +1,59 @@
 # clipwin
 
-A reliable, Windows-style (`Super+V`) clipboard history popup for GNOME on Wayland.
+Windows-style clipboard history for GNOME on Wayland. Press `Super+V`, pick a text or image entry, and it is back on your clipboard.
+
+<!-- Add a screenshot of the popup here -->
 
 ## Why
 
-The obvious approach — [`cliphist`](https://github.com/sentriz/cliphist) +
-`wl-paste --watch` — turns out **not to work on GNOME at all**: watch mode
-needs the wlroots `zwlr_data_control` Wayland protocol, which GNOME's
-compositor (Mutter) doesn't implement (only wlroots-based compositors like
-Sway/Hyprland do).
+I wanted the Windows `Win+V` popup on GNOME, and the usual options fell short:
 
-GNOME's own `GPaste` shell extension *does* track clipboard history reliably
-(it hooks GNOME Shell's clipboard APIs directly, in-process, so it isn't
-affected by that protocol gap). But GPaste's own popup UI and its internal
-paste-back path are broken for images on current GNOME Shell versions — text
-pastes fine, images silently fail.
+- **`cliphist` with `wl-paste --watch`** needs the `zwlr_data_control` Wayland protocol. GNOME's compositor, Mutter, does not implement it.
+- **GPaste** tracks the clipboard reliably because it hooks into GNOME Shell itself, but on my GNOME version its popup pasted text and silently failed on images.
 
-`clipwin` splits the difference: it lets GPaste's daemon do what it's
-reliably good at (tracking), and replaces only the broken part — reads
-history over GPaste's D-Bus API (text) and straight off its on-disk image
-cache (`~/.local/share/gpaste/images/`), then writes the selected item back
-to the clipboard itself via `wl-copy`, sidestepping GPaste's buggy paste code
-entirely.
+clipwin keeps the part of GPaste that works, the tracking, and replaces the part that doesn't.
 
-## What it is
+## How it works
 
-- `clipwin-popup.py` — a GTK4 popup window: search history, click a text or
-  image entry to copy it back to the clipboard, delete individual entries,
-  or clear everything. Bound to `Super+V`.
-- `install.sh` — installs dependencies, makes sure GPaste's tracking bits are
-  enabled (its own popup/keybinding are unused), and wires `Super+V` to
-  `clipwin-popup` via a GNOME custom keybinding.
+```mermaid
+flowchart LR
+    A[GNOME Shell clipboard] --> B[GPaste daemon]
+    B -- "text, over D-Bus" --> C[clipwin popup, GTK4]
+    B -- "images, from its on-disk history" --> C
+    C -- wl-copy --> A
+```
+
+The popup is a single Python file, `clipwin-popup.py`. It reads history from GPaste and writes your choice back with `wl-copy`, which avoids GPaste's own paste path.
+
+## Features
+
+- Text and image history, with image thumbnails
+- Search as you type
+- Delete one entry, or clear everything
+- Closes on `Esc` or when it loses focus
 
 ## Install
 
+You need GNOME on Wayland and a distribution that uses `apt`, plus GTK 4 with its Python bindings (`python3-gi` and `gir1.2-gtk-4.0`).
+
 ```sh
+git clone https://github.com/vijayaprm/clipwin.git
+cd clipwin
 ./install.sh
 ```
 
-## Usage
+The installer adds `wl-clipboard` and the GPaste extension if they are missing, then binds `Super+V`. Your other custom shortcuts are kept.
 
-Press `Super+V` anywhere. Click an item to paste it. Trash icon removes one
-entry, "Clear all" wipes history.
+## Use
+
+Press `Super+V`, click an entry, then paste with `Ctrl+V` as usual.
 
 ## Uninstall
 
 ```sh
-rm ~/.local/bin/clipwin-popup ~/.local/share/applications/clipwin.desktop
-gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "[]"
+./uninstall.sh
 ```
+
+## License
+
+[MIT](LICENSE)
